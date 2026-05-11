@@ -1,0 +1,20 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "nDcmR9IR0Z0JGhZ6khiu4"
+uri = "file://.local/outputs/ROADSoS-Emergency-Response-Tool.pptx"
+type = "slides"
+title = "ROADSoS Presentation (PPTX)"
+
+[[outputs]]
+id = "02cyPAuftikmTKIhJtshd"
+uri = "file://PROJECT.md"
+type = "text"
+title = "ROADSoS Project Document"
+
+[[outputs]]
+id = "Zhk4TP0AGhIrDDU4fRWIq"
+uri = "file://README.md"
+type = "text"
+title = "ROADSoS GitHub README"
