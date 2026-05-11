@@ -1,3 +1,5 @@
+import { saveToCache, getFromCache } from "./cache";
+
 export interface OverpassPlace {
   id: number;
   lat: number;
@@ -28,7 +30,6 @@ export const SERVICE_CONFIG: Record<
     markerColor: string;
     icon: string;
     query: string;
-    emergencyNumber?: string;
   }
 > = {
   hospital: {
@@ -75,7 +76,7 @@ export const SERVICE_CONFIG: Record<
     `,
   },
   towing: {
-    label: "Towing Service",
+    label: "Towing / Car Repair",
     color: "bg-stone-600",
     markerColor: "#78716C",
     icon: "🚗",
@@ -147,70 +148,91 @@ function getBboxFromCenter(lat: number, lon: number, radiusMeters: number) {
   return `${lat - deg},${lon - deg * 1.5},${lat + deg},${lon + deg * 1.5}`;
 }
 
+export interface FetchResult {
+  places: OverpassPlace[];
+  fromCache: boolean;
+  cacheAgeMs?: number;
+}
+
 export async function fetchNearbyServices(
   lat: number,
   lon: number,
   types: ServiceType[],
   radiusMeters = 5000
-): Promise<OverpassPlace[]> {
-  const bbox = getBboxFromCenter(lat, lon, radiusMeters);
+): Promise<FetchResult> {
+  const cacheKey = `nearby:${lat.toFixed(3)},${lon.toFixed(3)}:${types.sort().join(",")}:${radiusMeters}`;
 
-  const queries = types.flatMap((type) =>
-    SERVICE_CONFIG[type].query
-      .trim()
-      .split("\n")
-      .map((line) => line.trim().replace("{{bbox}}", bbox))
+  const doFetch = async (): Promise<OverpassPlace[]> => {
+    const bbox = getBboxFromCenter(lat, lon, radiusMeters);
+    const queries = types.flatMap((type) =>
+      SERVICE_CONFIG[type].query
+        .trim()
+        .split("\n")
+        .map((line) => line.trim().replace("{{bbox}}", bbox))
+        .filter(Boolean)
+    );
+    const body = `[out:json][timeout:25];(${queries.join("")});out center;`;
+    const res = await fetch("https://overpass-api.de/api/interpreter", {
+      method: "POST",
+      body,
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    });
+    if (!res.ok) throw new Error("Overpass API error");
+    const data = await res.json();
+
+    return ((data.elements || []) as Record<string, unknown>[])
+      .map((el) => {
+        const elLat =
+          typeof el.lat === "number"
+            ? el.lat
+            : (el.center as Record<string, number>)?.lat;
+        const elLon =
+          typeof el.lon === "number"
+            ? el.lon
+            : (el.center as Record<string, number>)?.lon;
+        if (!elLat || !elLon) return null;
+        const tags = (el.tags as Record<string, string>) || {};
+        const type = detectType(tags, types);
+        if (!type) return null;
+        return {
+          id: el.id as number,
+          lat: elLat,
+          lon: elLon,
+          tags,
+          type,
+          name: tags.name || tags["name:en"] || SERVICE_CONFIG[type].label,
+          distance: haversineDistance(lat, lon, elLat, elLon),
+          phone:
+            tags.phone ||
+            tags["contact:phone"] ||
+            tags["emergency:phone"] ||
+            undefined,
+          address: [
+            tags["addr:housenumber"],
+            tags["addr:street"],
+            tags["addr:city"],
+          ]
+            .filter(Boolean)
+            .join(", ") || undefined,
+        } satisfies OverpassPlace;
+      })
       .filter(Boolean)
-  );
+      .sort((a, b) => (a!.distance ?? 0) - (b!.distance ?? 0)) as OverpassPlace[];
+  };
 
-  const body = `[out:json][timeout:25];(${queries.join("")});out center;`;
-
-  const res = await fetch("https://overpass-api.de/api/interpreter", {
-    method: "POST",
-    body,
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-  });
-
-  if (!res.ok) throw new Error("Overpass API error");
-
-  const data = await res.json();
-
-  const places: OverpassPlace[] = (data.elements || [])
-    .map((el: Record<string, unknown>) => {
-      const elLat =
-        typeof el.lat === "number"
-          ? el.lat
-          : (el.center as Record<string, number>)?.lat;
-      const elLon =
-        typeof el.lon === "number"
-          ? el.lon
-          : (el.center as Record<string, number>)?.lon;
-
-      if (!elLat || !elLon) return null;
-
-      const tags = (el.tags as Record<string, string>) || {};
-      const dist = haversineDistance(lat, lon, elLat, elLon);
-
-      const type = detectType(tags, types);
-      if (!type) return null;
-
-      return {
-        id: el.id as number,
-        lat: elLat,
-        lon: elLon,
-        tags,
-        type,
-        name: tags.name || tags["name:en"] || SERVICE_CONFIG[type].label,
-        distance: dist,
-        phone: tags.phone || tags["contact:phone"] || tags["emergency:phone"],
-        address: [tags["addr:housenumber"], tags["addr:street"], tags["addr:city"]]
-          .filter(Boolean)
-          .join(", "),
-      };
-    })
-    .filter(Boolean) as OverpassPlace[];
-
-  return places.sort((a, b) => (a.distance ?? 0) - (b.distance ?? 0));
+  try {
+    const places = await doFetch();
+    await saveToCache(cacheKey, places);
+    return { places, fromCache: false };
+  } catch {
+    const cached = await getFromCache<OverpassPlace[]>(cacheKey);
+    if (cached) {
+      return { places: cached.data, fromCache: true, cacheAgeMs: cached.ageMs };
+    }
+    throw new Error(
+      "No internet connection and no cached data available for this search."
+    );
+  }
 }
 
 function detectType(
@@ -232,11 +254,20 @@ function detectType(
       tags.amenity === "ambulance_station")
   )
     return "ambulance";
-  if (preferredTypes.includes("fire_station") && tags.amenity === "fire_station")
+  if (
+    preferredTypes.includes("fire_station") &&
+    tags.amenity === "fire_station"
+  )
     return "fire_station";
-  if (preferredTypes.includes("towing") && tags.shop === "car_repair")
+  if (
+    preferredTypes.includes("towing") &&
+    (tags.shop === "car_repair" || tags.service === "vehicle:rescue")
+  )
     return "towing";
-  if (preferredTypes.includes("puncture") && (tags.shop === "tyres" || tags.shop === "bicycle"))
+  if (
+    preferredTypes.includes("puncture") &&
+    (tags.shop === "tyres" || tags.shop === "bicycle")
+  )
     return "puncture";
   if (preferredTypes.includes("fuel") && tags.amenity === "fuel") return "fuel";
   if (preferredTypes.includes("pharmacy") && tags.amenity === "pharmacy")

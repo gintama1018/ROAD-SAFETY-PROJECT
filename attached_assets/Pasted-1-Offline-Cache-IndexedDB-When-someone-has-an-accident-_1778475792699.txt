@@ -1,0 +1,22 @@
+1. Offline Cache (IndexedDB)
+When someone has an accident in a low-signal area, your Overpass API calls will fail. The fix: every time a successful fetch happens, save the results to the browser's IndexedDB storage with a timestamp. Next time the app loads with no signal, it reads from that saved data instead and shows a small banner saying "showing saved data from X hours ago." The cache refreshes automatically the moment signal returns. This means the app is genuinely usable with zero internet — which is exactly what the evaluation criteria tests.
+
+2. Plus Code on the SOS Screen
+GPS coordinates like 26.9124, 75.7873 are useless when you're on the phone with a police dispatcher. A Plus Code converts those same coordinates into a short human-readable address like 7JVW+GQ Jaipur that any responder can paste directly into Google Maps. Your SOS screen should show this Plus Code prominently, with a one-tap copy button. The conversion is pure math — no API call needed, works fully offline — so it's always available even with no signal.
+
+3. Share Location Button
+A single button on the SOS screen that opens WhatsApp (or SMS as fallback) with a pre-written message already filled in: your Plus Code, your GPS coordinates, and a Google Maps link. The person just hits send. This is the difference between a bystander fumbling to describe a location and a responder knowing exactly where to go in under 10 seconds.
+
+4. First Aid Quick Reference
+A fifth tab or a section within the SOS screen with 5 static cards — no API, no network, always available:
+
+How to perform CPR
+How to control severe bleeding
+What to do if spinal injury is suspected
+How to handle an unconscious driver still in the vehicle
+What to do if the vehicle is on fire
+
+These are simple numbered steps, written in plain language. Because they're hardcoded content, they load instantly even with the phone in airplane mode. This directly hits the "innovation and additional features" evaluation criterion.
+
+5. One-Tap Call on Every Result Card
+Every hospital, police station, and service that appears in your Nearby list and Map pins should have a visible Call button that uses a tel: link. The user should never have to read a number and dial it manually. The button needs to be large enough to tap with a shaking hand and must appear without scrolling the card

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { useSearch } from "wouter";
 import { useLocation } from "@/context/LocationContext";
 import {
@@ -8,13 +8,13 @@ import {
   SERVICE_CONFIG,
   formatDistance,
 } from "@/lib/overpass";
+import { formatCacheAge } from "@/lib/cache";
 import {
   RefreshCw,
   Phone,
-  MapPin,
   Navigation,
   AlertTriangle,
-  ChevronRight,
+  Clock,
   ExternalLink,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -43,35 +43,37 @@ export default function NearbyPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [radius, setRadius] = useState(5000);
+  const [cacheInfo, setCacheInfo] = useState<{ fromCache: boolean; ageMs?: number } | null>(null);
 
   const toggleType = (type: ServiceType) => {
     setSelectedTypes((prev) =>
-      prev.includes(type) ? prev.filter((t) => t !== type) : [...prev, type]
+      prev.includes(type)
+        ? prev.filter((t) => t !== type)
+        : [...prev, type]
     );
+  };
+
+  const doFetch = () => {
+    if (!location.lat || !location.lng) return;
+    if (selectedTypes.length === 0) return;
+    setLoading(true);
+    setError(null);
+    fetchNearbyServices(location.lat, location.lng, selectedTypes, radius)
+      .then((result) => {
+        setPlaces(result.places);
+        setCacheInfo({ fromCache: result.fromCache, ageMs: result.cacheAgeMs });
+      })
+      .catch((e) => setError(e.message || "Failed to fetch nearby services"))
+      .finally(() => setLoading(false));
   };
 
   useEffect(() => {
-    if (!location.lat || !location.lng) return;
-    if (selectedTypes.length === 0) return;
-
-    setLoading(true);
-    setError(null);
-
-    fetchNearbyServices(location.lat, location.lng, selectedTypes, radius)
-      .then(setPlaces)
-      .catch((e) => setError(e.message || "Failed to fetch nearby services"))
-      .finally(() => setLoading(false));
+    doFetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.lat, location.lng, selectedTypes, radius]);
 
   const openMaps = (place: OverpassPlace) => {
-    window.open(
-      `https://maps.google.com/?q=${place.lat},${place.lon}`,
-      "_blank"
-    );
-  };
-
-  const call = (phone: string) => {
-    window.location.href = `tel:${phone}`;
+    window.open(`https://maps.google.com/?q=${place.lat},${place.lon}`, "_blank");
   };
 
   if (!location.lat && !location.loading) {
@@ -93,6 +95,20 @@ export default function NearbyPage() {
 
   return (
     <div className="pb-4">
+      {/* Offline Cache Banner */}
+      {cacheInfo?.fromCache && (
+        <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 flex items-center gap-2">
+          <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+          <p className="text-xs text-amber-800">
+            Showing saved data from{" "}
+            {cacheInfo.ageMs !== undefined
+              ? formatCacheAge(cacheInfo.ageMs)
+              : "earlier"}{" "}
+            — no signal detected
+          </p>
+        </div>
+      )}
+
       {/* Filter Chips */}
       <div className="px-4 py-3 border-b border-border">
         <div className="flex flex-wrap gap-1.5">
@@ -128,7 +144,7 @@ export default function NearbyPage() {
                 "px-2 py-0.5 rounded text-xs font-medium border transition-all",
                 radius === r
                   ? "bg-foreground text-background border-foreground"
-                  : "text-muted-foreground border-border"
+                  : "text-muted-foreground border-border hover:border-foreground/30"
               )}
             >
               {r / 1000}km
@@ -155,20 +171,8 @@ export default function NearbyPage() {
               <p className="font-medium">Search failed</p>
               <p className="text-xs mt-0.5 text-red-600">{error}</p>
               <button
-                onClick={() => {
-                  if (!location.lat || !location.lng) return;
-                  setLoading(true);
-                  fetchNearbyServices(
-                    location.lat,
-                    location.lng,
-                    selectedTypes,
-                    radius
-                  )
-                    .then(setPlaces)
-                    .catch((e) => setError(e.message))
-                    .finally(() => setLoading(false));
-                }}
-                className="mt-2 text-xs font-medium underline"
+                onClick={doFetch}
+                className="mt-2 text-xs font-semibold underline"
               >
                 Retry
               </button>
@@ -176,12 +180,12 @@ export default function NearbyPage() {
           </div>
         ) : places.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 gap-2 text-center">
-            <MapPin className="w-8 h-8 text-muted-foreground/40" />
+            <Navigation className="w-8 h-8 text-muted-foreground/40" />
             <p className="text-sm font-medium text-muted-foreground">
               No services found nearby
             </p>
             <p className="text-xs text-muted-foreground">
-              Try increasing the search radius
+              Try increasing the search radius or selecting more types
             </p>
           </div>
         ) : (
@@ -198,7 +202,8 @@ export default function NearbyPage() {
                     key={`${place.type}-${place.id}`}
                     className="rounded-xl border border-border bg-card overflow-hidden"
                   >
-                    <div className="flex items-start p-3 gap-3">
+                    {/* Info row */}
+                    <div className="flex items-center p-3 gap-3">
                       <div
                         className={cn(
                           "shrink-0 w-10 h-10 rounded-lg flex items-center justify-center text-xl",
@@ -208,50 +213,49 @@ export default function NearbyPage() {
                         {config.icon}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="text-sm font-semibold text-foreground leading-tight truncate">
-                            {place.name}
-                          </p>
-                          {place.distance !== undefined && (
-                            <span className="shrink-0 text-xs font-bold text-primary">
-                              {formatDistance(place.distance)}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-muted-foreground mt-0.5">
+                        <p className="text-sm font-semibold text-foreground leading-tight truncate">
+                          {place.name}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
                           {config.label}
                         </p>
                         {place.address && (
-                          <p className="text-xs text-muted-foreground mt-0.5 truncate">
+                          <p className="text-xs text-muted-foreground truncate">
                             {place.address}
                           </p>
                         )}
                       </div>
+                      {place.distance !== undefined && (
+                        <span className="shrink-0 text-sm font-bold text-primary">
+                          {formatDistance(place.distance)}
+                        </span>
+                      )}
                     </div>
 
-                    {/* Actions */}
-                    <div className="flex border-t border-border">
+                    {/* ALWAYS-VISIBLE action row */}
+                    <div className="grid grid-cols-2 border-t border-border">
                       <button
                         onClick={() => openMaps(place)}
-                        className="flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+                        className="flex items-center justify-center gap-1.5 py-3 text-sm font-semibold text-foreground hover:bg-muted transition-colors border-r border-border"
                       >
-                        <Navigation className="w-3.5 h-3.5" />
+                        <Navigation className="w-4 h-4" />
                         Directions
                       </button>
+
                       {place.phone ? (
-                        <button
-                          onClick={() => call(place.phone!)}
-                          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-medium text-white bg-primary hover:bg-primary/90 transition-colors"
+                        <a
+                          href={`tel:${place.phone}`}
+                          className="flex items-center justify-center gap-1.5 py-3 text-sm font-bold text-white bg-primary hover:bg-red-700 transition-colors"
                         >
-                          <Phone className="w-3.5 h-3.5" />
-                          Call
-                        </button>
+                          <Phone className="w-4 h-4" />
+                          Call Now
+                        </a>
                       ) : (
                         <button
                           onClick={() => openMaps(place)}
-                          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-medium text-muted-foreground hover:bg-muted transition-colors"
+                          className="flex items-center justify-center gap-1.5 py-3 text-sm font-medium text-muted-foreground hover:bg-muted transition-colors"
                         >
-                          <ExternalLink className="w-3.5 h-3.5" />
+                          <ExternalLink className="w-4 h-4" />
                           Open Maps
                         </button>
                       )}

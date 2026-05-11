@@ -8,6 +8,7 @@ import Home from "@/pages/Home";
 import MapPage from "@/pages/MapPage";
 import NearbyPage from "@/pages/NearbyPage";
 import ContactsPage from "@/pages/ContactsPage";
+import FirstAidPage from "@/pages/FirstAidPage";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
@@ -20,6 +21,7 @@ function Router() {
         <Route path="/map" component={MapPage} />
         <Route path="/nearby" component={NearbyPage} />
         <Route path="/contacts" component={ContactsPage} />
+        <Route path="/firstaid" component={FirstAidPage} />
         <Route component={NotFound} />
       </Switch>
     </Layout>

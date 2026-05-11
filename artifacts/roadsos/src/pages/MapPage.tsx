@@ -7,6 +7,7 @@ import {
   SERVICE_CONFIG,
   formatDistance,
 } from "@/lib/overpass";
+import { formatCacheAge } from "@/lib/cache";
 import {
   RefreshCw,
   AlertTriangle,
@@ -14,6 +15,7 @@ import {
   Navigation,
   X,
   Layers,
+  Clock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -36,10 +38,13 @@ export default function MapPage() {
   const [selectedPlace, setSelectedPlace] = useState<OverpassPlace | null>(null);
   const [activeTypes, setActiveTypes] = useState<ServiceType[]>(DEFAULT_TYPES);
   const [showFilters, setShowFilters] = useState(false);
+  const [cacheInfo, setCacheInfo] = useState<{ fromCache: boolean; ageMs?: number } | null>(null);
 
-  // Initialize Leaflet map
+  const mapInitialized = useRef(false);
+
   useEffect(() => {
-    if (!location.lat || !location.lng || mapRef.current) return;
+    if (!location.lat || !location.lng || mapInitialized.current) return;
+    mapInitialized.current = true;
 
     import("leaflet").then((L) => {
       if (!mapContainerRef.current || mapRef.current) return;
@@ -55,7 +60,6 @@ export default function MapPage() {
         maxZoom: 19,
       }).addTo(map);
 
-      // User location marker
       const userIcon = L.divIcon({
         html: `<div style="width:16px;height:16px;border-radius:50%;background:#C0392B;border:3px solid white;box-shadow:0 2px 8px rgba(0,0,0,0.3)"></div>`,
         className: "",
@@ -65,9 +69,8 @@ export default function MapPage() {
 
       L.marker([location.lat!, location.lng!], { icon: userIcon })
         .addTo(map)
-        .bindPopup("<strong>You are here</strong>");
+        .bindPopup("<strong style='font-size:13px'>You are here</strong>");
 
-      // Accuracy circle
       if (location.accuracy) {
         L.circle([location.lat!, location.lng!], {
           radius: location.accuracy,
@@ -85,11 +88,12 @@ export default function MapPage() {
       if (mapRef.current) {
         (mapRef.current as { remove: () => void }).remove();
         mapRef.current = null;
+        mapInitialized.current = false;
       }
     };
   }, [location.lat, location.lng]);
 
-  // Fetch and plot places
+  // Fetch & plot markers whenever types change
   useEffect(() => {
     if (!location.lat || !location.lng || !mapRef.current) return;
     if (activeTypes.length === 0) return;
@@ -98,39 +102,38 @@ export default function MapPage() {
     setError(null);
 
     fetchNearbyServices(location.lat, location.lng, activeTypes, 5000)
-      .then((fetchedPlaces) => {
-        setPlaces(fetchedPlaces);
+      .then((result) => {
+        setPlaces(result.places);
+        setCacheInfo({ fromCache: result.fromCache, ageMs: result.cacheAgeMs });
 
         import("leaflet").then((L) => {
           if (!mapRef.current) return;
-          const map = mapRef.current as { addLayer: (l: unknown) => void };
 
-          // Remove old markers
           markersRef.current.forEach((m) =>
             (m as { remove: () => void }).remove()
           );
           markersRef.current = [];
 
-          fetchedPlaces.forEach((place) => {
+          result.places.forEach((place) => {
             const config = SERVICE_CONFIG[place.type];
             const icon = L.divIcon({
               html: `<div style="
-                width:32px;height:32px;border-radius:8px;
+                width:36px;height:36px;border-radius:10px;
                 background:${config.markerColor};
                 display:flex;align-items:center;justify-content:center;
-                font-size:16px;
-                box-shadow:0 2px 8px rgba(0,0,0,0.25);
-                border:2px solid white;
+                font-size:18px;
+                box-shadow:0 3px 10px rgba(0,0,0,0.30);
+                border:2.5px solid white;
+                cursor:pointer;
               ">${config.icon}</div>`,
               className: "",
-              iconSize: [32, 32],
-              iconAnchor: [16, 16],
+              iconSize: [36, 36],
+              iconAnchor: [18, 18],
             });
 
             const marker = L.marker([place.lat, place.lon], { icon }).addTo(
-              mapRef.current as Parameters<typeof L.marker>[1] & { addLayer: (l: unknown) => void }
+              mapRef.current as Parameters<typeof L.marker>[1] & object
             );
-
             marker.on("click", () => setSelectedPlace(place));
             markersRef.current.push(marker);
           });
@@ -138,6 +141,7 @@ export default function MapPage() {
       })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.lat, location.lng, activeTypes, mapRef.current]);
 
   const toggleType = (type: ServiceType) => {
@@ -174,6 +178,19 @@ export default function MapPage() {
 
   return (
     <div className="flex flex-col h-[calc(100vh-112px)]">
+      {/* Offline cache banner */}
+      {cacheInfo?.fromCache && (
+        <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 flex items-center gap-2 shrink-0">
+          <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+          <p className="text-xs text-amber-800">
+            Showing saved data from{" "}
+            {cacheInfo.ageMs !== undefined
+              ? formatCacheAge(cacheInfo.ageMs)
+              : "earlier"}
+          </p>
+        </div>
+      )}
+
       {/* Map */}
       <div className="relative flex-1">
         <div ref={mapContainerRef} className="w-full h-full" />
@@ -186,21 +203,32 @@ export default function MapPage() {
           </div>
         )}
 
+        {/* Error overlay */}
+        {error && (
+          <div className="absolute top-3 left-3 right-3 z-[1000] bg-red-50 border border-red-200 rounded-xl p-3 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+            <p className="text-xs text-red-700 flex-1">{error}</p>
+            <button onClick={() => setError(null)}>
+              <X className="w-4 h-4 text-red-400" />
+            </button>
+          </div>
+        )}
+
         {/* Filter Toggle */}
         <button
           onClick={() => setShowFilters(!showFilters)}
-          className="absolute top-3 right-3 z-[1000] bg-background border border-border rounded-lg p-2 shadow-md"
+          className="absolute top-3 right-3 z-[1000] bg-background border border-border rounded-lg p-2.5 shadow-md"
         >
           <Layers className="w-4 h-4 text-foreground" />
         </button>
 
         {/* Filter Panel */}
         {showFilters && (
-          <div className="absolute top-12 right-3 z-[1000] bg-background border border-border rounded-xl shadow-lg p-3 w-52">
+          <div className="absolute top-14 right-3 z-[1000] bg-background border border-border rounded-xl shadow-lg p-3 w-52">
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">
               Show On Map
             </p>
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               {(
                 [
                   "hospital",
@@ -235,39 +263,44 @@ export default function MapPage() {
           </div>
         )}
 
-        {/* Place Detail Card */}
+        {/* Place Detail Card — always shows both buttons */}
         {selectedPlace && (
-          <div className="absolute bottom-3 left-3 right-3 z-[1000] bg-background border border-border rounded-xl shadow-lg p-3">
-            <div className="flex items-start gap-3">
+          <div className="absolute bottom-0 left-0 right-0 z-[1000] bg-background border-t border-border shadow-lg rounded-t-2xl">
+            <div className="flex items-start gap-3 p-3.5">
               <div
                 className={cn(
-                  "shrink-0 w-10 h-10 rounded-lg flex items-center justify-center text-xl",
+                  "shrink-0 w-11 h-11 rounded-xl flex items-center justify-center text-2xl",
                   SERVICE_CONFIG[selectedPlace.type].color
                 )}
               >
                 {SERVICE_CONFIG[selectedPlace.type].icon}
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold truncate">
-                  {selectedPlace.name}
-                </p>
+                <p className="text-sm font-bold truncate">{selectedPlace.name}</p>
                 <p className="text-xs text-muted-foreground">
                   {SERVICE_CONFIG[selectedPlace.type].label}
                 </p>
                 {selectedPlace.distance !== undefined && (
-                  <p className="text-xs font-bold text-primary mt-0.5">
+                  <p className="text-sm font-bold text-primary mt-0.5">
                     {formatDistance(selectedPlace.distance)} away
+                  </p>
+                )}
+                {selectedPlace.address && (
+                  <p className="text-xs text-muted-foreground truncate">
+                    {selectedPlace.address}
                   </p>
                 )}
               </div>
               <button
                 onClick={() => setSelectedPlace(null)}
-                className="shrink-0 p-1 rounded-md hover:bg-muted"
+                className="shrink-0 p-1.5 rounded-lg hover:bg-muted"
               >
                 <X className="w-4 h-4 text-muted-foreground" />
               </button>
             </div>
-            <div className="flex gap-2 mt-2.5">
+
+            {/* Always-visible action buttons */}
+            <div className="grid grid-cols-2 border-t border-border">
               <button
                 onClick={() =>
                   window.open(
@@ -275,20 +308,32 @@ export default function MapPage() {
                     "_blank"
                   )
                 }
-                className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg border border-border text-xs font-medium hover:bg-muted"
+                className="flex items-center justify-center gap-2 py-3.5 text-sm font-semibold text-foreground hover:bg-muted transition-colors border-r border-border"
               >
-                <Navigation className="w-3.5 h-3.5" />
+                <Navigation className="w-4 h-4" />
                 Directions
               </button>
-              {selectedPlace.phone && (
+
+              {selectedPlace.phone ? (
+                <a
+                  href={`tel:${selectedPlace.phone}`}
+                  className="flex items-center justify-center gap-2 py-3.5 text-sm font-bold text-white bg-primary hover:bg-red-700 transition-colors"
+                >
+                  <Phone className="w-4 h-4" />
+                  Call Now
+                </a>
+              ) : (
                 <button
                   onClick={() =>
-                    (window.location.href = `tel:${selectedPlace.phone}`)
+                    window.open(
+                      `https://maps.google.com/?q=${selectedPlace.lat},${selectedPlace.lon}`,
+                      "_blank"
+                    )
                   }
-                  className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg bg-primary text-white text-xs font-medium hover:bg-primary/90"
+                  className="flex items-center justify-center gap-2 py-3.5 text-sm font-medium text-muted-foreground hover:bg-muted transition-colors"
                 >
-                  <Phone className="w-3.5 h-3.5" />
-                  Call
+                  <Navigation className="w-4 h-4" />
+                  Open Maps
                 </button>
               )}
             </div>
@@ -297,12 +342,14 @@ export default function MapPage() {
       </div>
 
       {/* Summary Strip */}
-      <div className="border-t border-border bg-background px-4 py-2.5 flex items-center gap-2 text-xs text-muted-foreground">
-        <span className="font-medium text-foreground">
-          {places.length} place{places.length !== 1 ? "s" : ""}
-        </span>
-        found within 5km · tap a pin for details
-      </div>
+      {!selectedPlace && (
+        <div className="border-t border-border bg-background px-4 py-2.5 flex items-center gap-2 text-xs text-muted-foreground shrink-0">
+          <span className="font-semibold text-foreground">
+            {places.length} place{places.length !== 1 ? "s" : ""}
+          </span>
+          found within 5km · tap a pin for details
+        </div>
+      )}
     </div>
   );
 }

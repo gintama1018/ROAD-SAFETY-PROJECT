@@ -1,6 +1,6 @@
 import { ReactNode } from "react";
 import { Link, useLocation } from "wouter";
-import { MapPin, Map, List, Phone, Shield } from "lucide-react";
+import { Map, List, Phone, Shield, HeartPulse } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
@@ -8,6 +8,7 @@ const NAV_ITEMS = [
   { path: "/map", label: "Map", icon: Map },
   { path: "/nearby", label: "Nearby", icon: List },
   { path: "/contacts", label: "Contacts", icon: Phone },
+  { path: "/firstaid", label: "First Aid", icon: HeartPulse },
 ];
 
 export default function Layout({ children }: { children: ReactNode }) {
@@ -36,14 +37,14 @@ export default function Layout({ children }: { children: ReactNode }) {
       </main>
 
       <nav className="sticky bottom-0 z-50 bg-sidebar border-t border-sidebar-border">
-        <div className="grid grid-cols-4">
+        <div className="grid grid-cols-5">
           {NAV_ITEMS.map(({ path, label, icon: Icon }) => {
             const isActive = location === path;
             return (
               <Link key={path} href={path}>
                 <button
                   className={cn(
-                    "w-full flex flex-col items-center justify-center gap-1 py-3 text-xs font-medium transition-colors",
+                    "relative w-full flex flex-col items-center justify-center gap-0.5 py-2.5 text-[10px] font-medium transition-colors",
                     isActive
                       ? "text-primary"
                       : "text-sidebar-foreground/50 hover:text-sidebar-foreground/80"
@@ -52,7 +53,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                   <Icon className={cn("w-5 h-5", isActive && "stroke-[2.5]")} />
                   <span>{label}</span>
                   {isActive && (
-                    <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" style={{ position: "absolute" }} />
+                    <span className="absolute top-0 left-2 right-2 h-0.5 rounded-b bg-primary" />
                   )}
                 </button>
               </Link>
