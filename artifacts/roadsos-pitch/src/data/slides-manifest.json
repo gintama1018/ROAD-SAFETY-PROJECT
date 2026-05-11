@@ -1,1 +1,58 @@
-[]
+[
+  {
+    "id": "a1b2c3d4-1111-1111-1111-111111111101",
+    "position": 1,
+    "filepath": "src/pages/slides/Slide1Welcome.tsx",
+    "title": "Welcome",
+    "description": "Title slide introducing ROADSoS — emergency response tool for road accident victims.",
+    "speakerNotes": ""
+  },
+  {
+    "id": "a1b2c3d4-1111-1111-1111-111111111102",
+    "position": 2,
+    "filepath": "src/pages/slides/Slide2Problem.tsx",
+    "title": "The Problem",
+    "description": "1.35 million road deaths annually. The golden hour. Three core pain points victims face.",
+    "speakerNotes": ""
+  },
+  {
+    "id": "a1b2c3d4-1111-1111-1111-111111111103",
+    "position": 3,
+    "filepath": "src/pages/slides/Slide3Solution.tsx",
+    "title": "Our Solution",
+    "description": "ROADSoS — one app for the golden hour. Overview of four core capability areas.",
+    "speakerNotes": ""
+  },
+  {
+    "id": "a1b2c3d4-1111-1111-1111-111111111104",
+    "position": 4,
+    "filepath": "src/pages/slides/Slide4Features.tsx",
+    "title": "Core Capabilities",
+    "description": "Five integrated tools: SOS, Map, Nearby Finder, Emergency Contacts, First Aid Guide.",
+    "speakerNotes": ""
+  },
+  {
+    "id": "a1b2c3d4-1111-1111-1111-111111111105",
+    "position": 5,
+    "filepath": "src/pages/slides/Slide5Architecture.tsx",
+    "title": "Technical Architecture",
+    "description": "Data flow from GPS to Overpass API to IndexedDB. Full tech stack breakdown.",
+    "speakerNotes": ""
+  },
+  {
+    "id": "a1b2c3d4-1111-1111-1111-111111111106",
+    "position": 6,
+    "filepath": "src/pages/slides/Slide6Differentiators.tsx",
+    "title": "What Sets It Apart",
+    "description": "Three key differentiators: zero paid APIs, offline-first, all five evaluation criteria met.",
+    "speakerNotes": ""
+  },
+  {
+    "id": "a1b2c3d4-1111-1111-1111-111111111107",
+    "position": 7,
+    "filepath": "src/pages/slides/Slide7ThankYou.tsx",
+    "title": "Thank You",
+    "description": "Closing slide. Tech stack credits. Mission statement.",
+    "speakerNotes": ""
+  }
+]
