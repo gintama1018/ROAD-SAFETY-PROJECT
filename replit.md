@@ -1,44 +1,68 @@
-# [Project name]
+# ROADSoS
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+A location-based emergency response tool that helps road accident victims quickly find nearby trauma centres, ambulances, police stations, towing services, and emergency contacts globally.
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
+- `pnpm --filter @workspace/roadsos run dev` — run the frontend (Vite)
+- `pnpm --filter @workspace/api-server run dev` — run the API server (port 8080)
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
 
 ## Stack
 
 - pnpm workspaces, Node.js 24, TypeScript 5.9
+- Frontend: React + Vite + Tailwind CSS v4
+- Map: Leaflet + OpenStreetMap (no API key required)
+- Data: Overpass API (real-time OSM data for nearby services)
 - API: Express 5
 - DB: PostgreSQL + Drizzle ORM
 - Validation: Zod (`zod/v4`), `drizzle-zod`
-- API codegen: Orval (from OpenAPI spec)
 - Build: esbuild (CJS bundle)
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/roadsos/src/` — React frontend
+  - `pages/Home.tsx` — SOS landing with quick-action grid
+  - `pages/MapPage.tsx` — Leaflet map with nearby service pins
+  - `pages/NearbyPage.tsx` — List view with type filters and radius selector
+  - `pages/ContactsPage.tsx` — Emergency contacts by country
+  - `context/LocationContext.tsx` — GPS location state
+  - `lib/overpass.ts` — Overpass API integration for finding nearby services
+  - `lib/emergencyContacts.ts` — Emergency numbers for 12+ countries
+- `artifacts/api-server/src/` — Express backend
+- `lib/api-spec/openapi.yaml` — API contract
+- `lib/db/src/schema/` — Database schema
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- Uses Overpass API (OpenStreetMap) for live service discovery — no API key, global coverage
+- Browser Geolocation API for real-time positioning
+- Leaflet with dynamic import to avoid SSR issues
+- No blue/purple/neon in UI — red/charcoal/amber emergency palette
+- Mobile-first layout, max-width 448px, bottom navigation
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+ROADSoS provides:
+1. **SOS Button** — copies your GPS coordinates for sharing with responders
+2. **Live Map** — interactive map showing nearby emergency services
+3. **Nearby List** — filtered list of hospitals, police, ambulances, towing, etc. with directions and call links
+4. **Emergency Contacts** — country-specific emergency numbers with one-tap dialing (12+ countries)
+5. **Accident Guide** — step-by-step guidance for what to do at an accident scene
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- No blue, purple, or neon colors in UI
+- Emergency palette: deep red (#C0392B), charcoal, amber
+- Well-optimized UX, not "vibe coded"
+- Mobile-first, clean and professional design
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- Leaflet must be dynamically imported to avoid SSR issues with `window`
+- Overpass API can be slow in high-traffic periods — consider caching results
+- Location accuracy varies by device and environment; show accuracy radius
 
 ## Pointers
 
